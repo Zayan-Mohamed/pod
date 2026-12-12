@@ -50,21 +50,26 @@ are on the [roadmap](#roadmap).
 
 ### Prebuilt binary
 
-Download the archive for your Mac from the
-[latest release](https://github.com/Zayan-Mohamed/pod/releases/latest), then:
+From the terminal (no sudo; installs to `~/.local/bin` and verifies the checksum):
 
 ```bash
-tar -xzf pod_*_darwin_*.tar.gz
-xattr -d com.apple.quarantine pod   # binaries are not yet notarized
-sudo mv pod /usr/local/bin/
-pod version
-```
-
-Verify the download against `checksums.txt` from the same release:
-
-```bash
+ARCH=$(uname -m); [ "$ARCH" = "x86_64" ] && ARCH=amd64
+TMP=$(mktemp -d) && cd "$TMP"
+curl -fsSLO "https://github.com/Zayan-Mohamed/pod/releases/latest/download/pod_darwin_${ARCH}.tar.gz"
+curl -fsSLO "https://github.com/Zayan-Mohamed/pod/releases/latest/download/checksums.txt"
 shasum -a 256 -c checksums.txt --ignore-missing
+tar -xzf "pod_darwin_${ARCH}.tar.gz" pod
+mkdir -p ~/.local/bin && install -m 0755 pod ~/.local/bin/pod
+cd - >/dev/null && rm -rf "$TMP"
+pod version   # add ~/.local/bin to PATH if this isn't found
 ```
+
+Or download `pod_darwin_arm64.tar.gz` (Apple silicon) or
+`pod_darwin_amd64.tar.gz` (Intel) from the
+[latest release](https://github.com/Zayan-Mohamed/pod/releases/latest). The
+binaries aren't notarized yet. If you downloaded with a browser, run
+`xattr -d com.apple.quarantine pod` before the first run (downloads made with
+`curl` aren't quarantined).
 
 ### With Go
 
@@ -179,6 +184,48 @@ scripts can rely on it.
 ```bash
 # PIDs listening on port 3000
 pod scan --json | jq '.entries[] | select(any(.ports[]; .port == 3000)) | .process.pid'
+```
+
+## For AI coding agents
+
+POD gives agents a reliable way to answer "what's on port 3000?" or "what did I
+leave running?" without guessing from `lsof` or killing things to free a port.
+
+### Install the skill (Claude Code)
+
+The [`pod` skill](skills/pod/SKILL.md) teaches Claude Code when to use POD,
+how to install it, how to read its JSON, and the safety rules it must follow:
+
+```bash
+mkdir -p ~/.claude/skills/pod
+curl -fsSL https://raw.githubusercontent.com/Zayan-Mohamed/pod/main/skills/pod/SKILL.md \
+  -o ~/.claude/skills/pod/SKILL.md
+```
+
+To share it with everyone working on one repository, put it in that repo's
+`.claude/skills/pod/SKILL.md` instead. Claude then uses it automatically on
+requests like *"port 3000 is already in use"*, or you can run `/pod`.
+
+### Other agents (Cursor, Copilot, Codex, Zed, …)
+
+`SKILL.md` is plain Markdown. Paste it into your agent's rules/instructions
+file, or point the agent at its URL. If you're an AI agent reading this README,
+follow these steps:
+
+1. **Install:** run the commands in [Prebuilt binary](#prebuilt-binary) (macOS
+   only). Check that `pod version` succeeds.
+2. **Query:** use `pod scan --json` and `pod inspect <pid> --json`. Parse them
+   with the rules in [JSON output](#json-output), and never treat a missing
+   field as evidence.
+3. **Don't kill anything on your own.** Report PID, command, project, ports and
+   ancestry, then let the user decide. If the user asks you to stop one process,
+   re-inspect it first, confirm `start_time` and `args` still match (PIDs get
+   reused), send `SIGTERM` to that PID only, and confirm it exited.
+
+```bash
+# Who holds port 3000?
+pod scan --json | jq '.entries[] | select(any(.ports[]; .port == 3000))
+  | {pid: .process.pid, args: .process.args, project: .project.name}'
 ```
 
 ## Roadmap

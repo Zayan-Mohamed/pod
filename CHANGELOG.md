@@ -28,6 +28,10 @@ First release: read-only process and port discovery on macOS.
   wrapping. Start times are available for every user's processes.
 - Ancestry detects missing parents, inaccessible parents and reused parent PIDs.
 - Permission limits are reported explicitly instead of being hidden.
+- `pod` skill for Claude Code and other AI agents (`skills/pod/SKILL.md`):
+  installing, querying, reading JSON, and safety rules.
+- Release archives have version-free names (`pod_darwin_arm64.tar.gz`), so
+  `releases/latest/download/...` URLs work for scripted installs.
 
 [Unreleased]: https://github.com/Zayan-Mohamed/pod/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/Zayan-Mohamed/pod/releases/tag/v0.1.0

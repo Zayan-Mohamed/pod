@@ -27,7 +27,10 @@ builds:
 
 archives:
   - formats: [tar.gz]
-    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # No version in the name, so that
+    # https://github.com/Zayan-Mohamed/pod/releases/latest/download/pod_darwin_arm64.tar.gz
+    # is a stable URL for scripted (and AI-driven) installs.
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
     # Default extra files: LICENSE*, README*, CHANGELOG*.
 
 checksum:

@@ -52,6 +52,7 @@ internal/project/     working directory → project association
 internal/platform/    OS-specific inspection (darwin.go, ports_darwin.go)
 internal/output/      human-readable and JSON rendering
 docs/decisions/       Architecture Decision Records
+skills/pod/SKILL.md   instructions for AI agents using POD; keep in sync with CLI/JSON changes
 ```
 
 Dependencies point downward: `cli → discovery → platform`. The platform layer
