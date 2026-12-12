@@ -120,7 +120,9 @@ confirm that `make check` passes. Fill in the PR template checklist.
 2. Update `Version` in `internal/version/version.go`.
 3. Tag and push: `git tag -a v0.2.0 -m "v0.2.0" && git push origin v0.2.0`.
 4. The release workflow builds the macOS binaries with GoReleaser and publishes
-   the GitHub Release with checksums.
+   the GitHub Release with checksums. The release notes are that version's
+   section of CHANGELOG.md, so write it for users: what changed, how to use it,
+   and whether anything breaks. The release fails if the section is missing.
 
 ## Code of Conduct
 

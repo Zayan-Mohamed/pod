@@ -30,9 +30,17 @@ func (e *errWriter) printf(format string, args ...any) {
 func Scan(w io.Writer, r discovery.ScanReport, verbose bool, now time.Time) error {
 	ew := &errWriter{w: w}
 	ew.printf("%s\n\n", header)
+	where := ""
+	if r.Scope != nil {
+		ew.printf("SCOPE: %s  (%s)\n\n", r.Scope.Name, r.Scope.Root)
+		where = " in this project"
+	}
 
 	if len(r.Entries) == 0 {
-		ew.printf("No accessible processes with listening TCP ports were found.\n")
+		ew.printf("No accessible processes with listening TCP ports were found%s.\n", where)
+		if r.Scope != nil {
+			ew.printf("\n")
+		}
 	}
 	for i := 0; i < len(r.Entries); {
 		j := i
@@ -44,7 +52,14 @@ func Scan(w io.Writer, r discovery.ScanReport, verbose bool, now time.Time) erro
 	}
 
 	n := len(r.Entries)
-	ew.printf("%d %s with listening ports (%d processes observed).\n", n, plural(n, "process", "processes"), r.ProcessesObserved)
+	ew.printf("%d %s with listening ports%s (%d processes observed).\n", n, plural(n, "process", "processes"), where, r.ProcessesObserved)
+	if r.OutsideScope > 0 {
+		ew.printf("%d more in other projects or outside any project (run `pod scan` to see them).\n", r.OutsideScope)
+	}
+	if r.ScopeUndetermined > 0 {
+		ew.printf("%d not shown because %s working %s could not be read.\n", r.ScopeUndetermined,
+			plural(r.ScopeUndetermined, "its", "their"), plural(r.ScopeUndetermined, "directory", "directories"))
+	}
 	writeLimitations(ew, r)
 	return ew.err
 }

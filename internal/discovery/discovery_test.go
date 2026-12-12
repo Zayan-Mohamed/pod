@@ -46,7 +46,11 @@ var t0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func newFake(t *testing.T) (*fakeInspector, string, string) {
 	t.Helper()
-	base := t.TempDir()
+	// Use the physical path, as real processes report (/private/var, not /var).
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	api := filepath.Join(base, "api")
 	web := filepath.Join(base, "web")
 	for _, d := range []string{api, web} {
@@ -89,7 +93,7 @@ func newFake(t *testing.T) (*fakeInspector, string, string) {
 
 func TestScan(t *testing.T) {
 	f, api, web := newFake(t)
-	r, err := Scan(context.Background(), f)
+	r, err := Scan(context.Background(), f, ScanOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +138,7 @@ func TestScan(t *testing.T) {
 func TestScanRecordsInaccessibleProcesses(t *testing.T) {
 	f, _, _ := newFake(t)
 	f.procErr[10] = process.ErrPermission
-	r, err := Scan(context.Background(), f)
+	r, err := Scan(context.Background(), f, ScanOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +162,7 @@ func TestScanCancelled(t *testing.T) {
 	f, _, _ := newFake(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Scan(ctx, f); !errors.Is(err, context.Canceled) {
+	if _, err := Scan(ctx, f, ScanOptions{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }

@@ -77,6 +77,12 @@ type jsonScan struct {
 	Entries           []jsonEntry     `json:"entries"`
 	Inaccessible      []jsonPIDReason `json:"inaccessible"`
 	PortsUnavailable  []jsonPIDReason `json:"ports_unavailable"`
+	// Scope is the project the scan was limited to (--here / --project), or null.
+	Scope *jsonProject `json:"scope"`
+	// Listening processes left out of a scoped scan: outside the project, or
+	// with an unreadable working directory. Both are 0 for a full scan.
+	OutsideScope      int `json:"entries_outside_scope"`
+	ScopeUndetermined int `json:"entries_scope_undetermined"`
 }
 
 type jsonInspect struct {
@@ -100,6 +106,9 @@ func ScanJSON(w io.Writer, r discovery.ScanReport) error {
 		Entries:           make([]jsonEntry, 0, len(r.Entries)),
 		Inaccessible:      pidReasons(r.Inaccessible),
 		PortsUnavailable:  pidReasons(r.PortsUnavailable),
+		Scope:             toJSONProject(r.Scope),
+		OutsideScope:      r.OutsideScope,
+		ScopeUndetermined: r.ScopeUndetermined,
 	}
 	for _, e := range r.Entries {
 		out.Entries = append(out.Entries, jsonEntry{

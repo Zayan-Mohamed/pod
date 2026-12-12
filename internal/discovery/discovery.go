@@ -8,7 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Zayan-Mohamed/pod/internal/platform"
@@ -37,6 +40,54 @@ type ScanReport struct {
 	PortsUnavailable map[int]string
 	// Vanished counts processes that exited while the scan was running.
 	Vanished int
+	// Scope is the project the scan was limited to, or nil for a full scan.
+	Scope *project.Project
+	// OutsideScope counts listening processes left out because they are
+	// outside Scope. Always 0 for a full scan.
+	OutsideScope int
+	// ScopeUndetermined counts listening processes left out of a scoped scan
+	// because their working directory could not be read, so membership is unknown.
+	ScopeUndetermined int
+}
+
+// ScanOptions controls a scan.
+type ScanOptions struct {
+	// Scope limits results to processes whose working directory is inside
+	// this project's root (nested projects included). Nil scans everything.
+	Scope *project.Project
+}
+
+// ResolveScope returns the project that contains dir. It fails if dir does
+// not exist, is not a directory, or is not inside any project, so that a
+// scoped scan never silently reports "nothing found" for a wrong path.
+func ResolveScope(dir string) (*project.Project, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %q: %w", dir, err)
+	}
+	// Processes report physical paths (e.g. /private/tmp, not /tmp).
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %q: %w", dir, err)
+	}
+	info, err := os.Stat(real)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %q: %w", dir, err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("%s is not a directory", real)
+	}
+	p := project.NewResolver().Detect(real)
+	if p == nil {
+		return nil, fmt.Errorf("%s is not inside a project (no %s found in it or its parents, below the home directory)",
+			real, strings.Join(project.Markers, ", "))
+	}
+	return p, nil
+}
+
+// within reports whether path is root or lies below it.
+func within(path, root string) bool {
+	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
 }
 
 // InspectReport is the detailed view of a single process.
@@ -87,8 +138,9 @@ func takeSnapshot(ctx context.Context, insp platform.Inspector) (snapshot, error
 	return s, nil
 }
 
-// Scan finds every observable process holding a listening TCP port.
-func Scan(ctx context.Context, insp platform.Inspector) (ScanReport, error) {
+// Scan finds every observable process holding a listening TCP port,
+// optionally limited to one project.
+func Scan(ctx context.Context, insp platform.Inspector, opts ScanOptions) (ScanReport, error) {
 	s, err := takeSnapshot(ctx, insp)
 	if err != nil {
 		return ScanReport{}, err
@@ -99,6 +151,7 @@ func Scan(ctx context.Context, insp platform.Inspector) (ScanReport, error) {
 		Inaccessible:      s.inaccessible,
 		PortsUnavailable:  make(map[int]string),
 		Vanished:          s.vanished,
+		Scope:             opts.Scope,
 	}
 	projects := project.NewResolver()
 	for _, p := range s.procs {
@@ -115,6 +168,16 @@ func Scan(ctx context.Context, insp platform.Inspector) (ScanReport, error) {
 			continue
 		case len(ports) == 0:
 			continue
+		}
+		if opts.Scope != nil {
+			switch {
+			case !p.Has(process.FieldWorkingDir):
+				r.ScopeUndetermined++
+				continue
+			case !within(p.WorkingDir, opts.Scope.Root):
+				r.OutsideScope++
+				continue
+			}
 		}
 		sortPorts(ports)
 		anc, _ := s.index.Ancestry(p.PID) // p is in the index by construction

@@ -24,10 +24,26 @@ jobs:
       - name: Test before releasing
         run: go test -race -count=1 ./...
 
+      # The release notes are this version's section of CHANGELOG.md.
+      # Fail if it's missing so nothing ships without a changelog entry.
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/       { exit }
+            found && /^\[[^]]+\]: /  { exit }
+            found                   { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no section for $version"; exit 1
+          fi
+          cat "$RUNNER_TEMP/notes.md"
+
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean
+          args: release --clean --release-notes=${{ runner.temp }}/notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

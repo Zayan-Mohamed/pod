@@ -207,3 +207,76 @@ func TestInspectJSONPortsUnavailable(t *testing.T) {
 		t.Errorf("children = %v, want empty array", got["children"])
 	}
 }
+
+func TestScanTableScoped(t *testing.T) {
+	r := sampleScan()
+	r.Entries = r.Entries[:1]
+	r.Scope = &project.Project{Name: "api", Root: "/src/api", Marker: "package.json"}
+	r.OutsideScope = 6
+	r.ScopeUndetermined = 1
+	var buf bytes.Buffer
+	if err := Scan(&buf, r, false, now); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{
+		"SCOPE: api  (/src/api)",
+		"1 process with listening ports in this project (500 processes observed).",
+		"6 more in other projects or outside any project (run `pod scan` to see them).",
+		"1 not shown because its working directory could not be read.",
+		"Sockets of 2 processes could not be inspected", // limitations still shown
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q\n%s", want, out)
+		}
+	}
+}
+
+func TestScanTableScopedEmpty(t *testing.T) {
+	r := discovery.ScanReport{
+		ProcessesObserved: 10,
+		Scope:             &project.Project{Name: "api", Root: "/src/api"},
+		OutsideScope:      3,
+	}
+	var buf bytes.Buffer
+	if err := Scan(&buf, r, false, now); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "No accessible processes with listening TCP ports were found in this project.") {
+		t.Errorf("unexpected output:\n%s", buf.String())
+	}
+}
+
+func TestScanJSONScope(t *testing.T) {
+	decode := func(r discovery.ScanReport) map[string]any {
+		var buf bytes.Buffer
+		if err := ScanJSON(&buf, r); err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	full := decode(sampleScan())
+	if v, ok := full["scope"]; !ok || v != nil {
+		t.Errorf("full scan: scope = %v (present %v), want null", v, ok)
+	}
+	if full["entries_outside_scope"] != 0.0 || full["entries_scope_undetermined"] != 0.0 {
+		t.Errorf("full scan counts = %v / %v", full["entries_outside_scope"], full["entries_scope_undetermined"])
+	}
+
+	r := sampleScan()
+	r.Scope = &project.Project{Name: "api", Root: "/src/api", Marker: "package.json"}
+	r.OutsideScope, r.ScopeUndetermined = 4, 2
+	scoped := decode(r)
+	scope, _ := scoped["scope"].(map[string]any)
+	if scope["root"] != "/src/api" || scoped["entries_outside_scope"] != 4.0 || scoped["entries_scope_undetermined"] != 2.0 {
+		t.Errorf("scoped = %v", scoped)
+	}
+	if scoped["schema_version"] != 1.0 {
+		t.Errorf("schema_version = %v, want 1 (additive change)", scoped["schema_version"])
+	}
+}

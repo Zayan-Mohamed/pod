@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Zayan-Mohamed/pod/internal/platform"
 	"github.com/Zayan-Mohamed/pod/internal/process"
+	"github.com/Zayan-Mohamed/pod/internal/version"
 )
 
 type stubInspector struct{}
@@ -109,7 +112,70 @@ func TestVersionWorksWithoutInspector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out, "pod 0.1.0\n") {
+	if !strings.HasPrefix(out, "pod "+version.Version+"\n") {
 		t.Errorf("unexpected output: %q", out)
+	}
+}
+
+func tempProject(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestScanHere(t *testing.T) {
+	dir := tempProject(t)
+	t.Chdir(dir)
+	out, err := run(t, stub, "scan", "--here")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"SCOPE: " + filepath.Base(dir) + "  (" + dir + ")",
+		"found in this project.",
+		"1 more in other projects", // the stub's node on :3000 has no working dir in this project
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q\n%s", want, out)
+		}
+	}
+}
+
+func TestScanProjectJSON(t *testing.T) {
+	dir := tempProject(t)
+	out, err := run(t, stub, "scan", "--project", dir, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"root": "`+dir+`"`) || !strings.Contains(out, `"entries_outside_scope": 1`) {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+}
+
+func TestScanScopeErrorsBeforeInspecting(t *testing.T) {
+	called := false
+	factory := func() (platform.Inspector, error) { called = true; return stubInspector{}, nil }
+	notProject, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"scan", "--project", filepath.Join(notProject, "missing")},
+		{"scan", "--project", notProject},
+		{"scan", "--project", ""},
+		{"scan", "--here", "--project", notProject},
+	} {
+		if _, err := run(t, factory, args...); err == nil {
+			t.Errorf("%v: expected an error", args)
+		}
+	}
+	if called {
+		t.Error("inspector must not be created when the scope is invalid")
 	}
 }

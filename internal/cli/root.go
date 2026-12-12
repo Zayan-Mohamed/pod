@@ -3,8 +3,10 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"math"
+	"os"
 	"runtime"
 	"strconv"
 	"time"
@@ -35,19 +37,41 @@ func NewRootCommand(newInspector InspectorFactory) *cobra.Command {
 }
 
 func newScanCommand(newInspector InspectorFactory) *cobra.Command {
-	var verbose, asJSON bool
+	var verbose, asJSON, here bool
+	var projectDir string
 	cmd := &cobra.Command{
 		Use:   "scan",
 		Short: "List processes with listening TCP ports, grouped by project",
 		Long: "Scan lists every accessible process that holds a listening TCP port, grouped by the\n" +
-			"project that contains its working directory. It never modifies any process.",
+			"project that contains its working directory. It never modifies any process.\n\n" +
+			"With --here or --project, only processes whose working directory is inside that\n" +
+			"project (including nested projects) are listed.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			var opts discovery.ScanOptions
+			if here || cmd.Flags().Changed("project") {
+				dir := projectDir
+				switch {
+				case here:
+					wd, err := os.Getwd()
+					if err != nil {
+						return fmt.Errorf("determine current directory: %w", err)
+					}
+					dir = wd
+				case dir == "":
+					return errors.New("--project needs a directory")
+				}
+				scope, err := discovery.ResolveScope(dir)
+				if err != nil {
+					return err
+				}
+				opts.Scope = scope
+			}
 			insp, err := newInspector()
 			if err != nil {
 				return err
 			}
-			r, err := discovery.Scan(cmd.Context(), insp)
+			r, err := discovery.Scan(cmd.Context(), insp, opts)
 			if err != nil {
 				return fmt.Errorf("scan: %w", err)
 			}
@@ -59,7 +83,10 @@ func newScanCommand(newInspector InspectorFactory) *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "show command, working directory, sockets and ancestry")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "write machine-readable JSON (includes all details)")
+	cmd.Flags().BoolVar(&here, "here", false, "only the project containing the current directory")
+	cmd.Flags().StringVar(&projectDir, "project", "", "only the project containing `dir`")
 	cmd.MarkFlagsMutuallyExclusive("verbose", "json")
+	cmd.MarkFlagsMutuallyExclusive("here", "project")
 	return cmd
 }
 

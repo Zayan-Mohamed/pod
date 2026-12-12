@@ -9,6 +9,43 @@ incompatible changes to that format.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+Scan a single project instead of the whole machine.
+
+### Added
+
+- **`pod scan --here`** lists only processes whose working directory is inside
+  the project containing your current directory.
+- **`pod scan --project <dir>`** does the same for any directory, e.g.
+  `pod scan --project ~/work/shop/api`.
+- Nested projects are included: from a monorepo root you also see servers
+  started in `apps/web`, and from `apps/web` you see only that package.
+  Projects that merely share a name prefix (`shop` vs `shop-v2`) aren't mixed.
+- A scoped scan ends with a count of listening processes in *other* projects
+  ("6 more in other projects or outside any project"), so a port clash with
+  another project is never hidden. Processes whose working directory can't be
+  read are counted separately instead of being guessed.
+- JSON output (`pod scan --json`) has three new fields:
+  - `scope`: the selected project (`{name, root, marker}`), or `null` for a
+    full scan
+  - `entries_outside_scope`
+  - `entries_scope_undetermined`
+
+  This change only adds fields, so `schema_version` stays `1` and existing
+  scripts keep working.
+- The `pod` AI agent skill now uses `--here` for project questions and
+  keeps the full scan for port conflicts.
+
+### Notes
+
+- `pod scan` with no flags behaves exactly as in 0.1.0: every project.
+- `--here` and `--project` exit with an error (status 1) when the directory
+  doesn't exist, isn't a directory, or isn't inside a project. A wrong path
+  never quietly shows "nothing found".
+- `--here` and `--project` can't be used together. Both work with `--verbose`
+  and `--json`.
+
 ## [0.1.0] - 2026-12-13
 
 First release: read-only process and port discovery on macOS.
@@ -33,5 +70,6 @@ First release: read-only process and port discovery on macOS.
 - Release archives have version-free names (`pod_darwin_arm64.tar.gz`), so
   `releases/latest/download/...` URLs work for scripted installs.
 
-[Unreleased]: https://github.com/Zayan-Mohamed/pod/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Zayan-Mohamed/pod/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Zayan-Mohamed/pod/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Zayan-Mohamed/pod/releases/tag/v0.1.0

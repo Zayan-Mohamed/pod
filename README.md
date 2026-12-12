@@ -96,8 +96,31 @@ Lists every accessible process holding a listening TCP port, grouped by project.
 
 | Flag | Meaning |
 |---|---|
+| `--here` | Only processes whose working directory is inside the project containing the current directory. Nested projects count: from a monorepo root you also see `apps/web`'s server, and from `apps/web` you see only that one. |
+| `--project <dir>` | Same as `--here`, for any directory. Cannot be combined with `--here`. |
 | `-v`, `--verbose` | Also show command line, working directory, sockets, ancestry, process group, session, terminal and UID. |
 | `--json` | Machine-readable output with every detail (see [JSON output](#json-output)). Cannot be combined with `--verbose`. |
+
+A scoped scan still tells you about everything else, so a port clash with
+another project isn't hidden:
+
+```text
+$ pod scan --here
+POD - Process Orphan Detector
+
+SCOPE: api  (/Users/me/work/shop/api)
+
+PROJECT: api  (/Users/me/work/shop/api)
+
+PID    PROCESS  PORTS       UPTIME
+48291  node     3000, 3001  2h15m
+
+1 process with listening ports in this project (924 processes observed).
+6 more in other projects or outside any project (run `pod scan` to see them).
+```
+
+If the directory doesn't exist or isn't inside a project, `--here` and
+`--project` exit with an error instead of reporting nothing.
 
 ```text
 $ pod scan -v
@@ -180,6 +203,11 @@ scripts can rely on it.
   `root`, `parent_missing`, `parent_inaccessible`, `parent_pid_reused`, `cycle`.
 - `scan` also lists `inaccessible` (metadata unreadable) and `ports_unavailable`
   (sockets unreadable) as `{pid, reason}` entries, plus `vanished_during_scan`.
+- `scan` reports `scope`: the project selected with `--here`/`--project`
+  (`{name, root, marker}`), or `null` for a full scan. It also reports
+  `entries_outside_scope` (listening processes left out because they're in
+  other projects) and `entries_scope_undetermined` (left out because their
+  working directory couldn't be read). Both are `0` for a full scan. *(0.1.1+)*
 
 ```bash
 # PIDs listening on port 3000
@@ -223,9 +251,12 @@ follow these steps:
    reused), send `SIGTERM` to that PID only, and confirm it exited.
 
 ```bash
-# Who holds port 3000?
+# Who holds port 3000? (all projects: the holder is often a different project)
 pod scan --json | jq '.entries[] | select(any(.ports[]; .port == 3000))
   | {pid: .process.pid, args: .process.args, project: .project.name}'
+
+# What is this project running?
+pod scan --here --json
 ```
 
 ## Roadmap

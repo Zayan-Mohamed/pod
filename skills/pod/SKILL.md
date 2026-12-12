@@ -44,8 +44,20 @@ and fall back to whatever the user prefers.
 | Need | Command |
 |---|---|
 | Everything with a listening port | `pod scan --json` |
+| Only the project you're working in | `pod scan --here --json` (or `--project <dir>`) |
 | Human summary to show the user | `pod scan` (add `-v` for commands, cwd, ancestry) |
 | Full detail on one process | `pod inspect <pid> --json` |
+
+**Which scan to use:**
+- For a **port conflict** ("EADDRINUSE", "port 3000 is taken"), use the full
+  `pod scan`. The holder is often a server from a *different* project.
+- For **"what is this project running?"** or cleanup after your own session in a
+  repo, use `pod scan --here`.
+- `--here` and `--project` need POD 0.1.1 or later. Check with `pod version`.
+  If they're missing, filter the full scan with the `jq` recipe below.
+
+`--here` fails with an error (exit 1) if the current directory isn't inside a
+project. Fall back to the full scan.
 
 Useful `jq` recipes:
 
@@ -55,7 +67,11 @@ pod scan --json | jq '.entries[] | select(any(.ports[]; .port == 3000))
   | {pid: .process.pid, name: .process.name, args: .process.args,
      cwd: .process.working_dir, project: .project.name}'
 
-# Listeners belonging to the project in the current directory
+# Listeners in the current project (0.1.1+), summarised
+pod scan --here --json | jq '{project: .scope.name, others: .entries_outside_scope,
+  entries: [.entries[] | {pid: .process.pid, name: .process.name, ports: [.ports[].port]}]}'
+
+# Same on POD 0.1.0 (no --here)
 pod scan --json | jq --arg root "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" \
   '.entries[] | select(.project.root == $root)
   | {pid: .process.pid, name: .process.name, ports: [.ports[].port]}'
@@ -74,6 +90,10 @@ pod scan --json | jq '.entries[] | select(.ancestry.end != "root")
   field as evidence of anything.
 - `project` is `null` when the working directory isn't inside a recognisable
   project. That doesn't make a process abandoned.
+- In a scoped scan (`scope` isn't `null`), `entries_outside_scope` counts
+  listeners in other projects. `entries_scope_undetermined` counts listeners
+  whose working directory couldn't be read. If either is non-zero and you're
+  chasing a port, run the full scan before concluding nothing holds it.
 - `ancestry.chain[0]` is the process itself. `ancestry.end` values:
   - `root`: the full chain was observed.
   - `parent_missing`: the parent exited.
