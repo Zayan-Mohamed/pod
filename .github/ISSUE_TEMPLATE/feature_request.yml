@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an improvement or a new capability.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        POD follows the principles in [AGENT.md](https://github.com/Zayan-Mohamed/pod/blob/main/AGENT.md): local-first, read-only by default, evidence over guessing, and never terminating anything without explicit confirmation. Requests that fit these principles move fastest.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What developer workflow problem are you running into?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How would you like POD to help? Example commands or output are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

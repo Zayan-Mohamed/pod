@@ -1,0 +1,63 @@
+# GoReleaser configuration: https://goreleaser.com
+version: 2
+
+project_name: pod
+
+builds:
+  - id: pod
+    main: ./cmd/pod
+    binary: pod
+    # POD calls libproc through cgo, so builds must run on a macOS host.
+    # Both architectures are built there: Go passes -arch to clang.
+    env:
+      - CGO_ENABLED=1
+    goos:
+      - darwin
+    goarch:
+      - arm64
+      - amd64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/Zayan-Mohamed/pod/internal/version.Version={{ .Version }}
+      - -X github.com/Zayan-Mohamed/pod/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/Zayan-Mohamed/pod/internal/version.Date={{ .Date }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # Default extra files: LICENSE*, README*, CHANGELOG*.
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot+{{ .ShortCommit }}"
+
+changelog:
+  use: github
+  sort: asc
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 0
+    - title: Bug fixes
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 1
+    - title: Other changes
+      order: 999
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+
+release:
+  footer: |
+    **Full notes:** see [CHANGELOG.md](https://github.com/Zayan-Mohamed/pod/blob/{{ .Tag }}/CHANGELOG.md).
+
+    Binaries are not yet notarized. After downloading, run `xattr -d com.apple.quarantine pod`.
+    Verify downloads with `shasum -a 256 -c checksums.txt --ignore-missing`.
